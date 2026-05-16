@@ -1,37 +1,40 @@
-import { ebay, getRedirectUri } from '@/lib/ebay';
+import { getRedirectUri } from '@/lib/ebay';
+import { saveToken } from '@/lib/token';
 import { redirect } from 'next/navigation';
 import { NextRequest } from 'next/server';
+import eBayApi from 'ebay-api';
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const code = searchParams.get('code');
-  
+  const code = request.nextUrl.searchParams.get('code');
+
   if (!code) {
-    return redirect('/login?error=no_code');
+    return redirect('/settings?error=no_code');
   }
 
-  const redirectUri = getRedirectUri();
-  if (!redirectUri) {
-    console.error('EBAY_REDIRECT_URI is not set');
-    return redirect('/login?error=auth_config');
+  const ruName = getRedirectUri();
+  if (!ruName) {
+    return redirect('/settings?error=auth_config');
   }
+
+  // Create a temporary client just for the token exchange.
+  const client = new eBayApi({
+    appId: process.env.EBAY_APP_ID!,
+    certId: process.env.EBAY_CERT_ID!,
+    sandbox: process.env.EBAY_SANDBOX !== 'false',
+    siteId: 0,
+  });
 
   try {
-    // Exchange code for token; redirect_uri must match the one used in auth URL
-    const token = await ebay.OAuth2.getToken(code, redirectUri);
-    
-    // Log token for manual addition to .env
-    console.log('=================================');
-    console.log('EBAY REFRESH TOKEN (Add to .env.local):');
-    console.log(token.refresh_token);
-    console.log('=================================');
-    
-    // In production, you would save this to a database
-    // For MVP, manually add to .env.local
-    
-    redirect('/dashboard?status=connected');
-  } catch (error) {
-    console.error('OAuth error:', error);
-    redirect('/login?error=auth_failed');
+    const token = await client.OAuth2.getToken(code, ruName);
+
+    if (!token.refresh_token) {
+      return redirect('/settings?error=no_token');
+    }
+
+    await saveToken(token.refresh_token);
+
+    return redirect('/settings?status=connected');
+  } catch {
+    return redirect('/settings?error=auth_failed');
   }
 }

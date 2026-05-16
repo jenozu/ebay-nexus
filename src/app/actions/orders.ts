@@ -1,21 +1,22 @@
-'use server'
-import { ebay, initializeToken } from '@/lib/ebay';
+'use server';
+
+import { getAuthenticatedEbay } from '@/lib/ebay';
 import { revalidatePath } from 'next/cache';
 
 export async function shipOrder(orderId: string, trackingNumber: string, carrier: string) {
-  initializeToken();
-  
+  const client = await getAuthenticatedEbay();
+  if (!client) throw new Error('Not connected to eBay. Please connect in Settings.');
+
   try {
-    await ebay.sell.fulfillment.createShippingFulfillment(orderId, {
+    await client.sell.fulfillment.createShippingFulfillment(orderId, {
       lineItems: [{ lineItemId: orderId }],
       shippingCarrierCode: carrier,
       trackingNumber: trackingNumber,
     });
-    
+
     revalidatePath('/orders');
     return { success: true };
-  } catch (error) {
-    console.error('Fulfillment error:', error);
-    throw new Error('Failed to mark order as shipped');
+  } catch {
+    throw new Error('Failed to mark order as shipped. Please try again.');
   }
 }
