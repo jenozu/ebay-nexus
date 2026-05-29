@@ -1,46 +1,47 @@
 import eBayApi from 'ebay-api';
-
-export const ebay = new eBayApi({
-  appId: process.env.EBAY_APP_ID!,
-  certId: process.env.EBAY_CERT_ID!,
-  sandbox: process.env.EBAY_SANDBOX !== 'false', // Use Sandbox for testing; set EBAY_SANDBOX=false for Production
-  siteId: '0',    // eBay US
-});
+import { getStoredToken } from './token';
 
 export const SCOPES = [
   'https://api.ebay.com/oauth/api_scope/sell.fulfillment',
   'https://api.ebay.com/oauth/api_scope/sell.inventory',
-  'https://api.ebay.com/oauth/api_scope/sell.feed',
 ];
 
-// Helper to set token from environment
-export function initializeToken() {
-  const refreshToken = process.env.EBAY_REFRESH_TOKEN;
-  if (refreshToken) {
-    try {
-      ebay.OAuth2.setCredentials(refreshToken);
-    } catch (error) {
-      console.error('Failed to set credentials:', error);
-    }
-  }
+function createEbayClient() {
+  return new eBayApi({
+    appId: process.env.EBAY_APP_ID!,
+    certId: process.env.EBAY_CERT_ID!,
+    sandbox: process.env.EBAY_SANDBOX !== 'false',
+    siteId: 0,
+  });
 }
 
-// Helper to generate auth URL (ruName = redirect URI, must be HTTPS for eBay)
-export function getAuthUrl() {
-  const redirectUri = process.env.EBAY_REDIRECT_URI;
-  if (!redirectUri) {
-    console.error('EBAY_REDIRECT_URI is not set');
-    return '/dashboard?error=auth_config';
-  }
+// Used only to generate the eBay login URL — no token needed.
+export function getAuthUrl(): string {
+  const ruName = process.env.EBAY_REDIRECT_URI;
+  if (!ruName) return '/settings?error=auth_config';
   try {
-    return ebay.OAuth2.generateAuthUrl(redirectUri, SCOPES, 'ebay-nexus-auth');
-  } catch (error) {
-    console.error('Failed to generate auth URL:', error);
-    return '/dashboard?error=auth_config';
+    return createEbayClient().OAuth2.generateAuthUrl(ruName, SCOPES, 'ebay-nexus-auth');
+  } catch {
+    return '/settings?error=auth_config';
   }
 }
 
-// Redirect URI (ruName) for token exchange — must match auth URL
-export function getRedirectUri() {
+// Returns an eBay client with your stored token loaded, or null if not connected yet.
+// Each call gets a fresh client instance to avoid shared state between requests.
+export async function getAuthenticatedEbay(): Promise<eBayApi | null> {
+  const refreshToken = await getStoredToken();
+  if (!refreshToken) return null;
+
+  const client = createEbayClient();
+  try {
+    client.OAuth2.setCredentials(refreshToken);
+    return client;
+  } catch {
+    return null;
+  }
+}
+
+// The RuName registered in the eBay Developer Portal (used during token exchange).
+export function getRedirectUri(): string {
   return process.env.EBAY_REDIRECT_URI ?? '';
 }
