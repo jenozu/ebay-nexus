@@ -2,6 +2,7 @@ import eBayApi from 'ebay-api';
 import { getStoredToken } from './token';
 
 export const SCOPES = [
+  'https://api.ebay.com/oauth/api_scope',
   'https://api.ebay.com/oauth/api_scope/sell.fulfillment',
   'https://api.ebay.com/oauth/api_scope/sell.inventory',
 ];
