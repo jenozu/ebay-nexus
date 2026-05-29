@@ -21,7 +21,8 @@ export function getAuthUrl(): string {
   const ruName = process.env.EBAY_REDIRECT_URI;
   if (!ruName) return '/settings?error=auth_config';
   try {
-    return createEbayClient().OAuth2.generateAuthUrl(ruName, SCOPES, 'ebay-nexus-auth');
+    const url = createEbayClient().OAuth2.generateAuthUrl(ruName, SCOPES, 'ebay-nexus-auth');
+    return `${url}&prompt=login`;
   } catch {
     return '/settings?error=auth_config';
   }
